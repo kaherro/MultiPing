@@ -2,7 +2,9 @@ package postgres
 
 import (
 	"context"
+	"errors"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/kaherro/MultiPing/internal/domain"
 )
@@ -44,6 +46,21 @@ func (r *AgentsRepo) List(ctx context.Context) ([]domain.Agent, error) {
 		agents = append(agents, a)
 	}
 	return agents, rows.Err()
+}
+
+func (r *AgentsRepo) GetByTokenHash(ctx context.Context, tokenHash string) (*domain.Agent, error) {
+	var agent domain.Agent
+	err := r.pool.QueryRow(ctx, `SELECT id, name, enabled FROM agents WHERE token_hash = $1`,
+		tokenHash).Scan(
+		&agent.ID, &agent.Name, &agent.Enabled)
+
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, domain.ErrNotFound
+		}
+		return nil, err
+	}
+	return &agent, nil
 }
 
 func (r *AgentsRepo) Delete(ctx context.Context, id int64) error {
