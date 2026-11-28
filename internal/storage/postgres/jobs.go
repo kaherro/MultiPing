@@ -26,8 +26,43 @@ func (r *JobsRepo) Create(ctx context.Context, j *domain.Job) error {
 
 func (r *JobsRepo) List(ctx context.Context) ([]domain.Job, error) {
 	rows, err := r.pool.Query(ctx, 
-		`SELECT id, site_id, agent_id, status, created_at, assigned_at, deadline_at, finished_at,
+		`SELECT id, site_id, agent_id, status, created_at, assigned_at, deadline_at, finished_at 
 		FROM jobs ORDER BY created_at DESC`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	jobs := []domain.Job{}
+	for rows.Next() {
+		var j domain.Job
+		if err := rows.Scan(&j.ID, &j.SiteID, &j.AgentID, &j.Status, 
+			&j.CreatedAt, &j.AssignedAt, &j.DeadlineAt, &j.FinishedAt); 
+			err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, j)
+	}
+	return jobs, rows.Err()
+}
+
+func (r *JobsRepo) ClaimPending(ctx context.Context, agentID int64) ([]domain.Job, error) {
+	rows, err := r.pool.Query(ctx, 
+		`WITH pending_jobs AS (
+            SELECT id FROM jobs
+            WHERE agent_id = $1 AND status = 'pending'
+            ORDER BY created_at ASC
+            LIMIT 10
+            FOR UPDATE SKIP LOCKED
+        )
+        UPDATE jobs
+        SET
+            status = 'assigned',
+            assigned_at = NOW(),
+            deadline_at = NOW() + INTERVAL '30 seconds'
+        WHERE id IN (SELECT id FROM pending_jobs)
+        RETURNING id, site_id, agent_id, status,
+                created_at, assigned_at, deadline_at, finished_at`, agentID)
 	if err != nil {
 		return nil, err
 	}
