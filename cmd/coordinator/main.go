@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kaherro/MultiPing/internal/checker"
 	"github.com/kaherro/MultiPing/internal/config"
 	"github.com/kaherro/MultiPing/internal/coordinator/api"
 	"github.com/kaherro/MultiPing/internal/coordinator/scheduler"
@@ -41,7 +40,8 @@ func main() {
 	}
 
 	siteRepo := postgres.NewSiteRepo(pool)
-	checkResultRepo := postgres.NewCheckResultRepo(pool)
+	jobsRepo := postgres.NewJobsRepo(pool)
+	agentsRepo := postgres.NewAgentsRepo(pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -49,12 +49,10 @@ func main() {
 
 	sitesHandler := api.NewSitesHandler(siteRepo, logger)
 	sitesHandler.Register(mux)
-	httpChecker := checker.NewHTTPChecker()
 	sched := scheduler.NewScheduler(
 		siteRepo,
-		checkResultRepo,
-		httpChecker,
-		8,
+		jobsRepo,
+		agentsRepo, 
 		30*time.Second,
 		logger,
 	)
