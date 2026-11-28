@@ -6,6 +6,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/kaherro/MultiPing/internal/auth"
 	"github.com/kaherro/MultiPing/internal/domain"
 )
 
@@ -61,6 +62,18 @@ func (r *AgentsRepo) GetByTokenHash(ctx context.Context, tokenHash string) (*dom
 		return nil, err
 	}
 	return &agent, nil
+}
+
+func (r *AgentsRepo) ValidateToken(ctx context.Context, token string) (bool, error) {
+    tokenHash := auth.HashToken(token)
+    var exists bool
+    err := r.pool.QueryRow(ctx, `SELECT EXISTS (
+            SELECT 1 FROM agents WHERE token_hash = $1 AND enabled = TRUE
+		)`, tokenHash).Scan(&exists)
+    if err != nil {
+        return false, err
+    }
+    return exists, nil
 }
 
 func (r *AgentsRepo) Delete(ctx context.Context, id int64) error {
