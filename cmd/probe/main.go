@@ -6,11 +6,14 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
 	"time"
 
+	"github.com/kaherro/MultiPing/internal/checker"
 	"github.com/kaherro/MultiPing/internal/config"
 	"github.com/kaherro/MultiPing/internal/probe"
+	"github.com/kaherro/MultiPing/internal/probe/runner"
 )
 
 func main() {
@@ -24,7 +27,14 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	client := probe.NewClient(cfg)
-	ticker := time.NewTicker(cfg.HeartbeatInterval)
+	var wg sync.WaitGroup
+	wg.Go(func() { heartbeat(ctx, client, cfg.HeartbeatInterval) })
+	runner.Poll(ctx, client, checker.NewHTTPChecker(), cfg.Workers, cfg.PollInterval)
+	wg.Wait()
+}
+
+func heartbeat(ctx context.Context, client *probe.Client, interval time.Duration) {
+	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	online := false
 	for {
