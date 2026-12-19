@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,6 +16,8 @@ type ProbeConfig struct {
 	CoordinatorURL    string
 	AgentToken        string
 	HeartbeatInterval time.Duration
+	PollInterval      time.Duration
+	Workers           int
 }
 
 func LoadProbe(path string) (ProbeConfig, error) {
@@ -48,5 +51,22 @@ func LoadProbe(path string) (ProbeConfig, error) {
 			return cfg, errors.New("invalid HEARTBEAT_INTERVAL")
 		}
 	}
-	return ProbeConfig{CoordinatorURL: strings.TrimRight(u.String(), "/"), AgentToken: token, HeartbeatInterval: interval}, nil
+	poll := 5 * time.Second
+	if raw := get("POLL_INTERVAL"); raw != "" {
+		poll, err = time.ParseDuration(raw)
+		if err != nil || poll <= 0 {
+			return cfg, errors.New("invalid POLL_INTERVAL")
+		}
+	}
+	workers := 10
+	if raw := get("WORKERS"); raw != "" {
+		workers, err = strconv.Atoi(raw)
+		if err != nil || workers <= 0 {
+			return cfg, errors.New("invalid WORKERS")
+		}
+	}
+	return ProbeConfig{
+		CoordinatorURL: strings.TrimRight(u.String(), "/"), AgentToken: token,
+		HeartbeatInterval: interval, PollInterval: poll, Workers: workers,
+	}, nil
 }
