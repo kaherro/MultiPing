@@ -1,12 +1,17 @@
 package domain
 
-import "time"
+import (
+	"errors"
+	"time"
+)
+
+var ErrAgentInUse = errors.New("agent has linked jobs")
 
 type Agent struct {
-    ID         int64
-    Name       string
-    TokenHash  string
-    Enabled    bool
-    LastSeenAt *time.Time
-    CreatedAt  *time.Time
+	ID         int64      `json:"id"`
+	Name       string     `json:"name"`
+	TokenHash  string     `json:"-"`
+	Enabled    bool       `json:"enabled"`
+	LastSeenAt *time.Time `json:"last_seen_at"`
+	CreatedAt  *time.Time `json:"created_at"`
 }
