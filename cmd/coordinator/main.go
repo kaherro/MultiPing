@@ -49,10 +49,14 @@ func main() {
 
 	sitesHandler := api.NewSitesHandler(siteRepo, logger)
 	sitesHandler.Register(mux)
+	api.NewAgentsHandler(agentsRepo, logger).Register(mux)
+	agentMux := http.NewServeMux()
+	agentMux.HandleFunc("POST /api/agent/heartbeat", api.Heartbeat(agentsRepo, logger))
+	mux.Handle("/api/agent/", api.AgentAuth(agentsRepo, logger, agentMux))
 	sched := scheduler.NewScheduler(
 		siteRepo,
 		jobsRepo,
-		agentsRepo, 
+		agentsRepo,
 		30*time.Second,
 		logger,
 	)
