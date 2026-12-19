@@ -2,11 +2,13 @@ package probe
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/kaherro/MultiPing/internal/config"
+	"github.com/kaherro/MultiPing/internal/domain"
 )
 
 type Client struct {
@@ -21,21 +23,17 @@ func NewClient(cfg config.ProbeConfig) *Client {
 	}}
 }
 
-func (c *Client) heartbeatRequest(ctx context.Context) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/agent/heartbeat", nil)
+func (c *Client) post(ctx context.Context, path string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/agent/"+path, nil)
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
-	return req, nil
+	return c.httpClient.Do(req)
 }
 
 func (c *Client) Heartbeat(ctx context.Context) error {
-	req, err := c.heartbeatRequest(ctx)
-	if err != nil {
-		return err
-	}
-	resp, err := c.httpClient.Do(req)
+	resp, err := c.post(ctx, "heartbeat")
 	if err != nil {
 		return err
 	}
@@ -44,4 +42,23 @@ func (c *Client) Heartbeat(ctx context.Context) error {
 		return fmt.Errorf("heartbeat: HTTP %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func (c *Client) ClaimJobs(ctx context.Context) ([]domain.Job, error) {
+	resp, err := c.post(ctx, "jobs/claim")
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("claim jobs: HTTP %d", resp.StatusCode)
+	}
+	var jobs []domain.Job
+	if err := json.NewDecoder(resp.Body).Decode(&jobs); err != nil {
+		return nil, fmt.Errorf("decode jobs: %w", err)
+	}
+	if jobs == nil {
+		return nil, fmt.Errorf("claim jobs: expected an array")
+	}
+	return jobs, nil
 }
