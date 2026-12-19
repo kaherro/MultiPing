@@ -55,14 +55,15 @@ func (r *JobsRepo) ClaimPending(ctx context.Context, agentID int64) ([]domain.Jo
             LIMIT 10
             FOR UPDATE SKIP LOCKED
         )
-        UPDATE jobs
+        UPDATE jobs j
         SET
             status = 'assigned',
             assigned_at = NOW(),
             deadline_at = NOW() + INTERVAL '30 seconds'
-        WHERE id IN (SELECT id FROM pending_jobs)
-        RETURNING id, site_id, agent_id, status,
-                created_at, assigned_at, deadline_at, finished_at`, agentID)
+		FROM pending_jobs p, sites s
+		WHERE j.id = p.id AND s.id = j.site_id
+        RETURNING j.id, j.site_id, j.agent_id, j.status,
+                j.created_at, j.assigned_at, j.deadline_at, j.finished_at, s.url, s.timeout_ms`, agentID)
 	if err != nil {
 		return nil, err
 	}
@@ -72,7 +73,7 @@ func (r *JobsRepo) ClaimPending(ctx context.Context, agentID int64) ([]domain.Jo
 	for rows.Next() {
 		var j domain.Job
 		if err := rows.Scan(&j.ID, &j.SiteID, &j.AgentID, &j.Status, 
-			&j.CreatedAt, &j.AssignedAt, &j.DeadlineAt, &j.FinishedAt); 
+			&j.CreatedAt, &j.AssignedAt, &j.DeadlineAt, &j.FinishedAt, &j.URL, &j.TimeoutMS); 
 			err != nil {
 			return nil, err
 		}
