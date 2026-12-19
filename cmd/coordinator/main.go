@@ -52,6 +52,7 @@ func main() {
 	api.NewAgentsHandler(agentsRepo, logger).Register(mux)
 	agentMux := http.NewServeMux()
 	agentMux.HandleFunc("POST /api/agent/jobs/claim", api.ClaimJobs(jobsRepo, logger))
+	agentMux.HandleFunc("POST /api/agent/jobs/{id}/result", api.SubmitResult(jobsRepo, logger))
 	agentMux.HandleFunc("POST /api/agent/heartbeat", api.Heartbeat(agentsRepo, logger))
 	mux.Handle("/api/agent/", api.AgentAuth(agentsRepo, logger, agentMux))
 	sched := scheduler.NewScheduler(

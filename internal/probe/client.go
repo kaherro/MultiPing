@@ -1,9 +1,11 @@
 package probe
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -23,17 +25,20 @@ func NewClient(cfg config.ProbeConfig) *Client {
 	}}
 }
 
-func (c *Client) post(ctx context.Context, path string) (*http.Response, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/agent/"+path, nil)
+func (c *Client) post(ctx context.Context, path string, body io.Reader) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/api/agent/"+path, body)
 	if err != nil {
 		return nil, err
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	return c.httpClient.Do(req)
 }
 
 func (c *Client) Heartbeat(ctx context.Context) error {
-	resp, err := c.post(ctx, "heartbeat")
+	resp, err := c.post(ctx, "heartbeat", nil)
 	if err != nil {
 		return err
 	}
@@ -45,7 +50,7 @@ func (c *Client) Heartbeat(ctx context.Context) error {
 }
 
 func (c *Client) ClaimJobs(ctx context.Context) ([]domain.Job, error) {
-	resp, err := c.post(ctx, "jobs/claim")
+	resp, err := c.post(ctx, "jobs/claim", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -61,4 +66,24 @@ func (c *Client) ClaimJobs(ctx context.Context) ([]domain.Job, error) {
 		return nil, fmt.Errorf("claim jobs: expected an array")
 	}
 	return jobs, nil
+}
+
+func (c *Client) SubmitResult(ctx context.Context, jobID int64, check domain.CheckResult) error {
+	result := domain.JobResult{OK: &check.OK, HTTPCode: check.HTTPCode, LatencyMS: &check.LatencyMS, CheckedAt: check.CheckedAT}
+	if check.Error != nil {
+		result.Error = check.Error.Error()
+	}
+	body, err := json.Marshal(result)
+	if err != nil {
+		return err
+	}
+	resp, err := c.post(ctx, fmt.Sprintf("jobs/%d/result", jobID), bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		return fmt.Errorf("submit result: HTTP %d", resp.StatusCode)
+	}
+	return nil
 }
