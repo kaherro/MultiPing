@@ -58,7 +58,16 @@ func RunPool(ctx context.Context, client Coordinator, chk checker.Checker, worke
 				if ctx.Err() != nil {
 					return
 				}
-				if err := client.SubmitResult(ctx, job.ID, result); err != nil && ctx.Err() == nil {
+				submitCtx := ctx
+				var cancel context.CancelFunc
+				if job.DeadlineAt != nil {
+					submitCtx, cancel = context.WithDeadline(ctx, *job.DeadlineAt)
+				}
+				err := client.SubmitResult(submitCtx, job.ID, result)
+				if cancel != nil {
+					cancel()
+				}
+				if err != nil && ctx.Err() == nil {
 					slog.Error("submit result", "job_id", job.ID, "error", err)
 				}
 			}

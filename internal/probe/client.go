@@ -77,13 +77,36 @@ func (c *Client) SubmitResult(ctx context.Context, jobID int64, check domain.Che
 	if err != nil {
 		return err
 	}
-	resp, err := c.post(ctx, fmt.Sprintf("jobs/%d/result", jobID), bytes.NewReader(body))
+	path := fmt.Sprintf("jobs/%d/result", jobID)
+	for attempt := 0; ; attempt++ {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		retry, err := c.sendResult(ctx, path, body)
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if !retry || attempt == 3 {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(time.Second << attempt):
+		}
+	}
+}
+
+func (c *Client) sendResult(ctx context.Context, path string, body []byte) (bool, error) {
+	resp, err := c.post(ctx, path, bytes.NewReader(body))
 	if err != nil {
-		return err
+		return true, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusNoContent {
-		return fmt.Errorf("submit result: HTTP %d", resp.StatusCode)
+	code := resp.StatusCode
+	if code == http.StatusNoContent {
+		return false, nil
 	}
-	return nil
+	retry := code == http.StatusRequestTimeout || code == http.StatusTooManyRequests || (code >= 500 && code <= 599)
+	return retry, fmt.Errorf("submit result: HTTP %d", code)
 }
