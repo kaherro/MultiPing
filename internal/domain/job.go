@@ -20,4 +20,7 @@ type Job struct {
     AssignedAt *time.Time
     DeadlineAt *time.Time
     FinishedAt *time.Time
+
+    URL       string
+    TimeoutMS int
 }
