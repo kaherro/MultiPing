@@ -50,6 +50,7 @@ func main() {
 	sitesHandler := api.NewSitesHandler(siteRepo, logger)
 	sitesHandler.Register(mux)
 	api.NewAgentsHandler(agentsRepo, logger).Register(mux)
+	api.NewResultsHandler(postgres.NewCheckResultRepo(pool), logger).Register(mux)
 	agentMux := http.NewServeMux()
 	agentMux.HandleFunc("POST /api/agent/jobs/claim", api.ClaimJobs(jobsRepo, logger))
 	agentMux.HandleFunc("POST /api/agent/jobs/{id}/result", api.SubmitResult(jobsRepo, logger))
