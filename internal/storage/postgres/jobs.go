@@ -49,17 +49,19 @@ func (r *JobsRepo) List(ctx context.Context) ([]domain.Job, error) {
 func (r *JobsRepo) ClaimPending(ctx context.Context, agentID int64) ([]domain.Job, error) {
 	rows, err := r.pool.Query(ctx, 
 		`WITH pending_jobs AS (
-            SELECT id FROM jobs
-            WHERE agent_id = $1 AND status = 'pending'
-            ORDER BY created_at ASC
+            SELECT q.id FROM jobs q
+            JOIN sites target ON target.id=q.site_id
+            WHERE q.agent_id = $1 AND q.status = 'pending' AND target.enabled
+              AND q.created_at > NOW() - INTERVAL '90 seconds'
+            ORDER BY q.created_at, q.id
             LIMIT 10
-            FOR UPDATE SKIP LOCKED
+            FOR UPDATE OF q SKIP LOCKED
         )
         UPDATE jobs j
         SET
             status = 'assigned',
             assigned_at = NOW(),
-            deadline_at = NOW() + INTERVAL '30 seconds'
+            deadline_at = NOW() + GREATEST(INTERVAL '30 seconds', (s.timeout_ms * INTERVAL '1 millisecond') + INTERVAL '10 seconds')
 		FROM pending_jobs p, sites s
 		WHERE j.id = p.id AND s.id = j.site_id
         RETURNING j.id, j.site_id, j.agent_id, j.status,

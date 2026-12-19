@@ -55,13 +55,7 @@ func main() {
 	agentMux.HandleFunc("POST /api/agent/jobs/{id}/result", api.SubmitResult(jobsRepo, logger))
 	agentMux.HandleFunc("POST /api/agent/heartbeat", api.Heartbeat(agentsRepo, logger))
 	mux.Handle("/api/agent/", api.AgentAuth(agentsRepo, logger, agentMux))
-	sched := scheduler.NewScheduler(
-		siteRepo,
-		jobsRepo,
-		agentsRepo,
-		30*time.Second,
-		logger,
-	)
+	sched := scheduler.NewScheduler(jobsRepo, time.Second, logger)
 
 	go func() {
 		if err := sched.Run(ctx); err != nil {
