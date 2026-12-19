@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
-	"github.com/kaherro/MultiPing/internal/checker"
 	"github.com/kaherro/MultiPing/internal/config"
 	"github.com/kaherro/MultiPing/internal/coordinator/api"
 	"github.com/kaherro/MultiPing/internal/coordinator/scheduler"
@@ -41,7 +40,8 @@ func main() {
 	}
 
 	siteRepo := postgres.NewSiteRepo(pool)
-	checkResultRepo := postgres.NewCheckResultRepo(pool)
+	jobsRepo := postgres.NewJobsRepo(pool)
+	agentsRepo := postgres.NewAgentsRepo(pool)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusOK)
@@ -49,12 +49,16 @@ func main() {
 
 	sitesHandler := api.NewSitesHandler(siteRepo, logger)
 	sitesHandler.Register(mux)
-	httpChecker := checker.NewHTTPChecker()
+	api.NewAgentsHandler(agentsRepo, logger).Register(mux)
+	agentMux := http.NewServeMux()
+	agentMux.HandleFunc("POST /api/agent/jobs/claim", api.ClaimJobs(jobsRepo, logger))
+	agentMux.HandleFunc("POST /api/agent/jobs/{id}/result", api.SubmitResult(jobsRepo, logger))
+	agentMux.HandleFunc("POST /api/agent/heartbeat", api.Heartbeat(agentsRepo, logger))
+	mux.Handle("/api/agent/", api.AgentAuth(agentsRepo, logger, agentMux))
 	sched := scheduler.NewScheduler(
 		siteRepo,
-		checkResultRepo,
-		httpChecker,
-		8,
+		jobsRepo,
+		agentsRepo,
 		30*time.Second,
 		logger,
 	)
